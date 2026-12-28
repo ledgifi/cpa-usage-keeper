@@ -6,7 +6,7 @@ import { IconRefreshCw, IconSearch } from '@/components/ui/icons'
 import styles from './CredentialSections.module.scss'
 import cardStyles from './cards/CredentialCards.module.scss'
 import listStyles from './list/CredentialList.module.scss'
-import type { CredentialRow } from './credentialViewModels'
+import { supportsQuotaRefresh, type CredentialRow } from './credentialViewModels'
 import type { UsageIdentityPageSort } from '@/lib/api'
 import type { UsageQuotaInspectionStatusResponse, UsageQuotaResetResponse, UsageQuotaResetSelection } from '@/lib/types'
 import { CredentialSectionShell, CredentialsPagination } from './CredentialSectionShell'
@@ -22,10 +22,8 @@ import type { QuotaUsageMode } from './quota/CredentialQuotaPanel'
 import { isRowRefreshing } from './quota/credentialQuotaCapabilities'
 import { QuotaInspectionModal } from './inspection/QuotaInspectionModal'
 import { inspectionIndicatorTone } from './inspection/quotaInspectionModel'
-import { CredentialQuotaTimeline } from '../quotas/credentialQuotaPresentation'
 
 interface CredentialsSectionProps {
-  quotaScheduledRefreshEnabled?: boolean | null
   quotaClockOffset?: number
   rows: CredentialRow[]
   timeZone?: string
@@ -34,25 +32,26 @@ interface CredentialsSectionProps {
   totalPages: number
   pageSize: number
   activeOnly: boolean
-  sort: UsageIdentityPageSort
+  sort?: UsageIdentityPageSort
   loading: boolean
   viewMode: CredentialViewMode
   onViewModeChange: (mode: CredentialViewMode) => void
   listContentMode?: CredentialListContentMode
   onListContentModeChange?: (mode: CredentialListContentMode) => void
   quotaRefreshing: boolean
-  quotaRefreshError: string
-  quotaInspectionStatus: UsageQuotaInspectionStatusResponse | null
-  quotaInspectionLoading: boolean
-  quotaInspectionStarting: boolean
-  quotaInspectionError: string
+  quotaRefreshError?: string
+  quotaInspectionStatus?: UsageQuotaInspectionStatusResponse | null
+  quotaInspectionLoading?: boolean
+  quotaInspectionStarting?: boolean
+  quotaInspectionError?: string
   onPageChange: (page: number) => void
   onPageSizeChange: (pageSize: number) => void
   onActiveOnlyChange: (activeOnly: boolean) => void
-  onSortChange: (sort: UsageIdentityPageSort) => void
-  onRefreshQuota: () => Promise<void>
-  onRefreshQuotaForAuthIndex: (authIndex: string) => Promise<void>
-  onResetQuotaForAuthIndex: (authIndex: string, selection?: UsageQuotaResetSelection) => Promise<UsageQuotaResetResponse | void>
+  onSortChange?: (sort: UsageIdentityPageSort) => void
+  onRefreshQuota?: () => Promise<void>
+  onRefreshQuotaForAuthIndex?: (authIndex: string) => Promise<void>
+  quotaRefreshDisabled?: boolean
+  onResetQuotaForAuthIndex?: (authIndex: string, selection?: UsageQuotaResetSelection) => Promise<UsageQuotaResetResponse | void>
   /** 编辑行消失时，焦点留在当前列表的原生筛选控件，不改变页面容器。 */
   editFallbackRef?: Ref<HTMLInputElement>
   onEdit?: (row: CredentialRow) => void
@@ -64,12 +63,12 @@ interface CredentialsSectionProps {
   subscriptionRenewals?: CredentialViewProps['subscriptionRenewals']
   onRenewSubscription?: CredentialViewProps['onRenewSubscription']
   onUndoSubscriptionRenewal?: CredentialViewProps['onUndoSubscriptionRenewal']
-  onRefreshInspectionStatus: () => Promise<void>
-  onStartInspection: () => Promise<void>
+  onRefreshInspectionStatus?: () => Promise<void>
+  onStartInspection?: () => Promise<void>
   onAfterInvalidAccountAction?: () => Promise<void>
 }
 
-export function CredentialsSection({ quotaScheduledRefreshEnabled, quotaClockOffset = 0, rows, timeZone, total, page, totalPages, pageSize, activeOnly, sort, loading, viewMode, onViewModeChange, listContentMode: controlledListContentMode, onListContentModeChange, quotaRefreshing, quotaRefreshError, quotaInspectionStatus, quotaInspectionLoading, quotaInspectionStarting, quotaInspectionError, onPageChange, onPageSizeChange, onActiveOnlyChange, onSortChange, onRefreshQuota, onRefreshQuotaForAuthIndex, onResetQuotaForAuthIndex, editFallbackRef, onEdit, onOpenDetails, statusPendingIdentityIds, onToggleStatus, onSavePriority, subscriptionRenewals, onRenewSubscription, onUndoSubscriptionRenewal, onRefreshInspectionStatus, onStartInspection, onAfterInvalidAccountAction }: CredentialsSectionProps) {
+export function CredentialsSection({ quotaClockOffset, rows, timeZone, total, page, totalPages, pageSize, activeOnly, sort, loading, viewMode, onViewModeChange, listContentMode: controlledListContentMode, onListContentModeChange, quotaRefreshing, quotaRefreshError, quotaInspectionStatus = null, quotaInspectionLoading = false, quotaInspectionStarting = false, quotaInspectionError = '', onPageChange, onPageSizeChange, onActiveOnlyChange, onSortChange, onRefreshQuota, onRefreshQuotaForAuthIndex, quotaRefreshDisabled, onResetQuotaForAuthIndex, editFallbackRef, onEdit, onOpenDetails, statusPendingIdentityIds, onToggleStatus, onSavePriority, subscriptionRenewals, onRenewSubscription, onUndoSubscriptionRenewal, onRefreshInspectionStatus, onStartInspection, onAfterInvalidAccountAction }: CredentialsSectionProps) {
   const { t } = useTranslation()
   const [inspectionOpen, setInspectionOpen] = useState(false)
   const [quotaUsageMode, setQuotaUsageMode] = useState<QuotaUsageMode>('current')
@@ -85,11 +84,11 @@ export function CredentialsSection({ quotaScheduledRefreshEnabled, quotaClockOff
     }
     persistCredentialListContentMode(mode)
   }
-  const canRefresh = rows.some((row) => row.identity.plugin_quota_supported !== false && !isRowRefreshing(row) && !row.identity.is_deleted) && !quotaRefreshing
+  const canRefresh = rows.some((row) => supportsQuotaRefresh(row.identity) && !isRowRefreshing(row) && !row.identity.is_deleted) && !quotaRefreshing
   const inspectionTone = inspectionIndicatorTone(quotaInspectionStatus)
   const openInspection = () => {
     setInspectionOpen(true)
-    void onRefreshInspectionStatus()
+    void onRefreshInspectionStatus?.()
   }
 
 
@@ -99,7 +98,7 @@ export function CredentialsSection({ quotaScheduledRefreshEnabled, quotaClockOff
         title={t('usage_stats.credentials_title')}
         viewMode={viewMode}
         contentClassName={viewMode === 'cards' ? cardStyles.cardContent : listStyles.listContent}
-        titleHelp={(
+        titleHelp={onStartInspection && (
           <CredentialViewHelp
             mode={viewMode}
             label={t('usage_stats.credentials_view_help_label')}
@@ -129,9 +128,9 @@ export function CredentialsSection({ quotaScheduledRefreshEnabled, quotaClockOff
             </>}
           </div>
         )}
-        actions={(
+        actions={onRefreshQuota && (
           <div className={styles.credentialSectionActionButtons}>
-            <MainActionButton
+            {onStartInspection && onRefreshInspectionStatus && <MainActionButton
               type="button"
               className={styles.credentialInspectionButton}
               onClick={openInspection}
@@ -140,7 +139,7 @@ export function CredentialsSection({ quotaScheduledRefreshEnabled, quotaClockOff
               <IconSearch size={12} />
               <span>{t('usage_stats.credentials_inspection_open')}</span>
               {inspectionTone !== 'idle' && <span className={`${styles.credentialInspectionDot} ${styles[`credentialInspectionDot${capitalize(inspectionTone)}`]}`.trim()} aria-hidden="true" />}
-            </MainActionButton>
+            </MainActionButton>}
             <MainActionButton
               type="button"
               onClick={() => void onRefreshQuota()}
@@ -158,12 +157,12 @@ export function CredentialsSection({ quotaScheduledRefreshEnabled, quotaClockOff
       {loading && rows.length === 0 && <div className={styles.credentialEmptyState}>{t('common.loading')}</div>}
       {!loading && rows.length === 0 && <div className={styles.credentialEmptyState}>{t('usage_stats.credentials_empty')}</div>}
       {viewMode === 'cards'
-        ? <CredentialCardsView rows={rows} timeZone={timeZone} clockOffset={quotaClockOffset} quotaUsageMode={quotaUsageMode}
+        ? <CredentialCardsView rows={rows} timeZone={timeZone} clockOffset={quotaClockOffset} quotaUsageMode={quotaUsageMode} quotaRefreshDisabled={quotaRefreshDisabled}
             onRefreshQuotaForAuthIndex={onRefreshQuotaForAuthIndex} onResetQuotaForAuthIndex={onResetQuotaForAuthIndex}
             onEdit={onEdit} onOpenDetails={onOpenDetails} statusPendingIdentityIds={statusPendingIdentityIds}
             onToggleStatus={onToggleStatus} onSavePriority={onSavePriority}
             subscriptionRenewals={subscriptionRenewals} onRenewSubscription={onRenewSubscription} onUndoSubscriptionRenewal={onUndoSubscriptionRenewal} />
-        : <CredentialListView rows={rows} timeZone={timeZone} clockOffset={quotaClockOffset} quotaUsageMode={quotaUsageMode} contentMode={listContentMode}
+        : <CredentialListView rows={rows} timeZone={timeZone} clockOffset={quotaClockOffset} quotaUsageMode={quotaUsageMode} contentMode={listContentMode} quotaRefreshDisabled={quotaRefreshDisabled}
             onRefreshQuotaForAuthIndex={onRefreshQuotaForAuthIndex} onResetQuotaForAuthIndex={onResetQuotaForAuthIndex}
             onEdit={onEdit} onOpenDetails={onOpenDetails} statusPendingIdentityIds={statusPendingIdentityIds}
             onToggleStatus={onToggleStatus} onSavePriority={onSavePriority}
@@ -189,11 +188,10 @@ export function CredentialsSection({ quotaScheduledRefreshEnabled, quotaClockOff
         rowsPerPageLabel={t('usage_stats.rows_per_page')}
         onPageChange={onPageChange}
         onPageSizeChange={onPageSizeChange}
-        onSortChange={(nextSort) => onSortChange(nextSort as UsageIdentityPageSort)}
+        onSortChange={onSortChange && ((nextSort) => onSortChange(nextSort as UsageIdentityPageSort))}
       />
       </CredentialSectionShell>
-      <CredentialQuotaTimeline rows={rows} clockOffset={quotaClockOffset} scheduledRefreshEnabled={quotaScheduledRefreshEnabled} />
-      <QuotaInspectionModal
+      {onStartInspection && onRefreshInspectionStatus && <QuotaInspectionModal
         open={inspectionOpen}
         status={quotaInspectionStatus}
         loading={quotaInspectionLoading}
@@ -203,7 +201,7 @@ export function CredentialsSection({ quotaScheduledRefreshEnabled, quotaClockOff
         onStart={onStartInspection}
         onRefreshStatus={onRefreshInspectionStatus}
         onAfterInvalidAccountAction={onAfterInvalidAccountAction}
-      />
+      />}
     </>
   )
 }

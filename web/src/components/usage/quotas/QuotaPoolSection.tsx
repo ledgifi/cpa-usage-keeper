@@ -4,6 +4,7 @@ import { Chart as ChartJS, type ChartData, type ChartDataset, type ChartOptions,
 import '@/lib/chartjs';
 import { Line } from '../charts/UsageChart';
 import { ProviderBrandIcon } from '@/components/ProviderBrandIcon';
+import { resolveCredentialBrand } from '@/lib/brands';
 import { IconChevronLeft, IconChevronRight } from '@/components/ui/icons';
 import { QuestionMarkHelp } from '@/components/ui/QuestionMarkHelp';
 import { useThemeStore } from '@/stores';
@@ -234,7 +235,7 @@ export function QuotaPoolCard({ view, mode, now, range, window, burnHours, estim
   return <article className={styles.card} data-provider={view.provider} data-quota-pool>
     <header className={styles.cardHeader}>
       <div className={styles.provider}>
-        <ProviderBrandIcon providerType={view.provider} size={18} />
+        <ProviderBrandIcon brand={resolveCredentialBrand(view.provider)} size={18} />
         <strong>{PROVIDER_NAMES[view.provider] ?? view.provider}</strong>
         <span>{t('key_quota.pool_accounts', { count: view.total })}</span>
         {unknown > 0 && <span className={styles.warning} title={t('key_quota.pool_unknown_note')}>{t('key_quota.pool_unknown', { count: unknown })}</span>}

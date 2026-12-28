@@ -4,6 +4,7 @@ import { KeyViewerShell, type KeyViewerPageProps } from '@/features/key-viewer/K
 import { ApiError, fetchQuotas } from '@/lib/api';
 import type { ViewerQuotaAccount, ViewerQuotaResponse } from '@/lib/types';
 import { ProviderBrandIcon } from '@/components/ProviderBrandIcon';
+import { resolveCredentialBrand } from '@/lib/brands';
 import { CredentialSubscriptionBadge } from '@/components/usage/credentials/CredentialSubscriptionBadge';
 import { resolveCredentialSubscriptionBadge } from '@/components/usage/credentials/credentialSubscription';
 import adminStyles from '@/components/usage/credentials/CredentialSections.module.scss';
@@ -100,7 +101,7 @@ function QuotaAccounts({ accounts, clockOffset }: { accounts: ViewerQuotaAccount
         const badge = account.subscription && resolveCredentialSubscriptionBadge({ provider: account.provider, plan: account.subscription.plan, tierName: account.subscription.tier });
         return <article className={styles.subscription} key={account.id} data-quota-account={account.id} data-status={status}>
           <div className={styles.identity}>
-            <div className={styles.accountName}><ProviderBrandIcon providerType={account.provider} size={34} /><h3>{account.label}</h3></div>
+            <div className={styles.accountName}><ProviderBrandIcon brand={resolveCredentialBrand(account.provider)} size={34} /><h3>{account.label}</h3></div>
             <div className={adminStyles.credentialIdentityBadges}>
               {badge && <span aria-label={t('key_quota.plan')}><CredentialSubscriptionBadge model={badge} /></span>}
               <QuotaFreshness status={status} updatedAt={account.updated_at} now={now} />

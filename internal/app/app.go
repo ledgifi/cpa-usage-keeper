@@ -23,6 +23,7 @@ import (
 	"cpa-usage-keeper/internal/repository"
 	"cpa-usage-keeper/internal/service"
 	"cpa-usage-keeper/internal/version"
+	"cpa-usage-keeper/internal/wrapped"
 	webui "cpa-usage-keeper/web"
 	"github.com/gin-gonic/gin"
 	"github.com/sirupsen/logrus"
@@ -297,9 +298,12 @@ func buildReadyApp(cfg config.Config, db, readDB *gorm.DB, logCloser io.Closer, 
 				UsageEventImport:       service.NewUsageEventImportService(syncService),
 				ErrorEvents:            errorEventService,
 				Quota:                  quotaService,
-				CPAAPIKeys:             cpaAPIKeyService,
-				HideAPIKeyPlaintext:    cfg.HideAPIKeyPlaintext,
-				Credentials:            credentialsManagementService,
+				Wrapped:                wrapped.NewService(db),
+				// Expose only the base API key interface. Upstream credential sharing can
+				// disclose account details and cross-key activity or queue a refresh.
+				CPAAPIKeys:          struct{ service.CPAAPIKeyProvider }{cpaAPIKeyService},
+				HideAPIKeyPlaintext: cfg.HideAPIKeyPlaintext,
+				Credentials:         credentialsManagementService,
 				// 凭证与 AI 供应商共用一个 service，路由层按类型分发。
 				CredentialStatus:   credentialStatusService,
 				CredentialPriority: credentialPriorityService,

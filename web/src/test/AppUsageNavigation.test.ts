@@ -16,9 +16,9 @@ describe('App usage-page route authorization', () => {
 
   it('requires the session quota capability for direct quota navigation', () => {
     expect(getRoleTargetPath('api_key_viewer', '/quotas')).toBe('/key-overview');
-    expect(getRoleTargetPath('api_key_viewer', '/quotas', false, true)).toBe('/quotas');
+    expect(getRoleTargetPath('api_key_viewer', '/quotas', false, false, true)).toBe('/quotas');
     expect(getRoleTargetPath('admin', '/quotas')).toBe('/');
-    expect(shouldNormalizeRolePath('api_key_viewer', '/quotas', false, true)).toBe(false);
+    expect(shouldNormalizeRolePath('api_key_viewer', '/quotas', false, false, true)).toBe(false);
     expect(shouldNormalizeRolePath('api_key_viewer', '/quotas')).toBe(true);
   });
 
@@ -31,6 +31,12 @@ describe('App usage-page route authorization', () => {
     expect(getRoleTargetPath('admin', '/analysis')).toBe('/analysis');
     expect(getRoleTargetPath('admin', '/credentials/settings')).toBe('/');
     expect(getRoleTargetPath('admin', '//example.com/credentials')).toBe('/');
+  });
+
+  it('keeps the credentials deep link only for viewers with grants', () => {
+    expect(getRoleTargetPath('api_key_viewer', '/key-credentials')).toBe('/key-overview');
+    expect(getRoleTargetPath('api_key_viewer', '/key-credentials', false, true)).toBe('/key-credentials');
+    expect(getRoleTargetPath('admin', '/key-credentials', true, true)).toBe('/');
   });
 
   it('keeps API key viewers isolated from administrator routes', () => {

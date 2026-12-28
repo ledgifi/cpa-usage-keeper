@@ -1,6 +1,7 @@
 import { ChartLifecycleProvider, useChartRefresh, type ChartRefreshSignal } from '@/components/usage/charts/chartLifecycle';
 import { CredentialFirstRevealContext, useFirstRevealGate, useFirstRevealRegistry } from '@/components/usage/FirstRevealMotion';
 import { CredentialEditModal } from '@/components/usage/credentials/CredentialEditModal';
+import { CredentialQuotaTimeline } from '@/components/usage/quotas/credentialQuotaPresentation';
 import type { SubscriptionRenewal } from '@/components/usage/credentials/CredentialSubscriptionTimer';
 import { UsageComparisonCharts } from '@/components/usage/UsageComparisonCharts';
 import type { ModelSpeedRefreshSignal } from '@/components/usage/model-speed/modelSpeedAnimation';
@@ -52,7 +53,6 @@ import {
   useRecentActivityWindow,
   useUsageActivityData,
   useOverviewRealtimeData,
-  useSparklines,
   useCredentialsTabData,
   type CredentialDetailSelection,
 } from '@/components/usage';
@@ -66,12 +66,12 @@ import {
 import { RequestEventsImportModal } from '@/components/usage/RequestEventsImportModal';
 import { clampCustomRangeToCurrentBounds, clampStoredUsageRangeStateToCurrentBounds, parseLegacyCustomRange, parseStoredUsageRangeState, resolveUsageRangeRecoveryTimeZone, serializeUsageRangeState, type StoredUsageRangeState } from '@/utils/usage/customRange';
 import { buildUsageRangeQuery } from '@/utils/usage/rangeQuery';
-import { getDailyAverageCardUsage, isDailyAverageRange } from '@/utils/usage/overview';
 import type { Theme } from '@/types';
 import { BrandLink } from '@/components/BrandLink';
 import { DashboardHeader } from '@/components/dashboard/DashboardHeader';
 import { DashboardToolbar, DASHBOARD_TOOLBAR_FILTER_TRIGGER_CLASS } from '@/components/dashboard/DashboardToolbar';
 import { PageShell } from '@/components/dashboard/PageShell';
+import { WrappedEntry } from '@/features/wrapped';
 import { cpamcEmbedSearch, isCPAMCEmbed } from '@/embed/cpamcEmbed';
 import styles from './UsagePage.module.scss';
 
@@ -802,6 +802,7 @@ export function UsagePage({ onAuthRequired, rankingEnabled = false }: { onAuthRe
   const {
     usage,
     currentUsage: currentOverviewUsage,
+    lastRefreshedAt,
     loading,
     error,
     loadUsage
@@ -1936,14 +1937,6 @@ export function UsagePage({ onAuthRequired, rankingEnabled = false }: { onAuthRe
   // 只有需要时间范围的 tab 才渲染 Range 控件，避免 Credentials/Pricing 产生空白占位。
   const showRangeControls = shouldShowRangeControls(activeTab);
   const showApiKeyFilter = shouldShowApiKeyFilter(activeTab);
-  const {
-    requestsSparkline,
-    tokensSparkline,
-    rpmSparkline,
-    tpmSparkline,
-    cacheReadRateSparkline,
-    costSparkline
-  } = useSparklines({ usage: currentOverviewUsage, loading });
 
   const [overviewLoadStarted, setOverviewLoadStarted] = useState(false);
   if (loading && !overviewLoadStarted) {
@@ -2024,20 +2017,16 @@ export function UsagePage({ onAuthRequired, rankingEnabled = false }: { onAuthRe
     () => ({ healthFirstReveal: aiProviderHealthFirstReveal, quotaFirstReveal: false }),
     [aiProviderHealthFirstReveal],
   );
-  const reserveDailyAverageCard = isDailyAverageRange({
-    range: timeRange,
-    customUnit: customRange?.unit,
-    customStart: customRange?.start,
-    customEnd: customRange?.end,
-  });
-  const dailyAverageCardUsage = getDailyAverageCardUsage(currentOverviewUsage, usage, reserveDailyAverageCard, loading);
-
+  const renderWrappedEntry = import.meta.env.MODE === 'demo'
+    ? undefined
+    : (iconButton: string, dot: string) => <WrappedEntry className={iconButton} dotClassName={dot} />;
   const pageHeader = isEmbeddedInCPAMC ? (
     <header className={styles.topBar}>
       <div className={styles.brandBlock}>
         <BrandLink className={styles.eyebrow} />
       </div>
       <div className={styles.topBarActions}>
+        {renderWrappedEntry?.(styles.reviewEntry, styles.reviewEntryDot)}
         <LanguageSwitcher />
         <div className={styles.themeSwitcher} role="tablist" aria-label={t('usage_stats.theme_switch')}>
           {themeOptions.map((option) => {
@@ -2100,6 +2089,7 @@ export function UsagePage({ onAuthRequired, rankingEnabled = false }: { onAuthRe
       onCheckUpdates={shouldShowUpdateCheckButton(versionInfo) ? () => void handleUpdateCheck() : undefined}
       checkingUpdates={updateCheckLoading}
       updateAvailable={hasNewVersion}
+      renderEntry={renderWrappedEntry}
     />
   );
 
@@ -2256,24 +2246,15 @@ export function UsagePage({ onAuthRequired, rankingEnabled = false }: { onAuthRe
 
             {activeTab === 'overview' && (
               <>
-                <ChartLifecycleProvider queryKey={JSON.stringify([usageRangeQuery, requestApiKeyId])} source={currentOverviewUsage} refreshSignal={overviewChartRefresh}>
-                  <StatCards
-                  usage={usage}
-                  loading={overviewDisplayLoading}
-                  dailyAverageUsage={dailyAverageCardUsage}
-                  reserveDailyAverage={reserveDailyAverageCard}
+                <StatCards
+                  usage={apiKeyFilterReady ? currentOverviewUsage : null}
+                  range={usageRangeQuery}
+                  receivedAt={lastRefreshedAt}
+                  loading={overviewPending || (!currentOverviewUsage && !error)}
                   enterReady={overviewEnterReady}
                   firstReveal={overviewFirstReveal}
-                  sparklines={{
-                    requests: requestsSparkline,
-                    tokens: tokensSparkline,
-                    rpm: rpmSparkline,
-                    tpm: tpmSparkline,
-                    cacheReadRate: cacheReadRateSparkline,
-                    cost: costSparkline
-                  }}
+                  refreshRevision={overviewChartRefresh?.revision}
                 />
-                </ChartLifecycleProvider>
 
                 <RecentActivityPanel
                   activity={activity}
@@ -2423,8 +2404,7 @@ export function UsagePage({ onAuthRequired, rankingEnabled = false }: { onAuthRe
                     <CredentialsSection
                       rows={credentialsData.credentialRows}
                       timeZone={credentialTimeZone}
-                      quotaScheduledRefreshEnabled={credentialsData.quotaScheduledRefreshEnabled}
-                      quotaClockOffset={credentialsData.quotaClockOffset}
+                      quotaClockOffset={credentialsData.quotaClockOffset ?? 0}
                       total={credentialsData.credentialTotal}
                       page={credentialsData.credentialPage}
                       totalPages={credentialsData.credentialTotalPages}
@@ -2461,6 +2441,11 @@ export function UsagePage({ onAuthRequired, rankingEnabled = false }: { onAuthRe
                       onRefreshInspectionStatus={credentialsData.refreshQuotaInspectionStatus}
                       onStartInspection={credentialsData.startQuotaInspection}
                       onAfterInvalidAccountAction={credentialsData.refresh}
+                    />
+                    <CredentialQuotaTimeline
+                      rows={credentialsData.credentialRows}
+                      clockOffset={credentialsData.quotaClockOffset ?? 0}
+                      scheduledRefreshEnabled={credentialsData.quotaScheduledRefreshEnabled}
                     />
                     </CredentialFirstRevealContext.Provider>
                   )}
@@ -2519,6 +2504,8 @@ export function UsagePage({ onAuthRequired, rankingEnabled = false }: { onAuthRe
                   loading={apiKeySettingsLoading}
                   savingId={apiKeySettingsSavingId}
                   onSaveAlias={handleSaveApiKeyAlias}
+                  onAccessSaved={loadApiKeySettings}
+                  onAuthRequired={onAuthRequired}
                   onNotice={showTopNotice}
                 />
               </div>
@@ -2541,7 +2528,7 @@ export function UsagePage({ onAuthRequired, rankingEnabled = false }: { onAuthRe
         selection={currentCredentialDetailSelection}
         timeZone={credentialTimeZone}
         fallbackFocusRef={credentialEditFallbackRef}
-        quotaClockOffset={credentialsData.quotaClockOffset}
+        quotaClockOffset={credentialsData.quotaClockOffset ?? 0}
         onResetStats={handleCredentialStatsReset}
         onAuthRequired={onAuthRequired}
         requestLogAccessEnabled={requestLogAccessEnabled}

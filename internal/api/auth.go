@@ -73,10 +73,11 @@ type sessionResponse struct {
 }
 
 type sessionAPIKeyResponse struct {
-	ID           string `json:"id"`
-	DisplayKey   string `json:"display_key"`
-	Alias        string `json:"alias,omitempty"`
-	QuotaEnabled bool   `json:"quota_enabled,omitempty"`
+	ID             string `json:"id"`
+	DisplayKey     string `json:"display_key"`
+	Alias          string `json:"alias,omitempty"`
+	HasCredentials bool   `json:"has_credentials"`
+	QuotaEnabled   bool   `json:"quota_enabled,omitempty"`
 }
 
 type loginResponse struct {
@@ -299,11 +300,21 @@ func (h *authHandler) getSession(c *gin.Context) {
 			c.JSON(http.StatusOK, response)
 			return
 		}
+		var hasCredentials bool
+		if access, ok := h.cpaAPIKeyProvider.(service.CredentialAccessProvider); ok {
+			var err error
+			hasCredentials, err = access.HasGrantedCredentials(c.Request.Context(), row.ID)
+			if err != nil {
+				writeInternalError(c, "check credential grants failed", err)
+				return
+			}
+		}
 		response.APIKey = &sessionAPIKeyResponse{
-			ID:           strconv.FormatInt(row.ID, 10),
-			DisplayKey:   helper.CPAAPIKeyMaskedDisplayKey(row),
-			Alias:        row.KeyAlias,
-			QuotaEnabled: h.config.APIKeyViewerQuotaEnabled,
+			HasCredentials: hasCredentials,
+			ID:             strconv.FormatInt(row.ID, 10),
+			DisplayKey:     helper.CPAAPIKeyMaskedDisplayKey(row),
+			Alias:          row.KeyAlias,
+			QuotaEnabled:   h.config.APIKeyViewerQuotaEnabled,
 		}
 	}
 	response.Authenticated, response.Role = true, session.Role

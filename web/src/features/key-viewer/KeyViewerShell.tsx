@@ -11,6 +11,7 @@ const KEY_VIEWER_PAGE_LABEL_KEYS: Record<KeyViewerPage, string> = {
   overview: 'usage_stats.tab_overview',
   realtime: 'usage_stats.tab_realtime',
   analysis: 'usage_stats.tab_analysis',
+  credentials: 'usage_stats.tab_credentials',
   ranking: 'usage_stats.tab_ranking',
   quota: 'key_quota.title',
 };
@@ -70,6 +71,7 @@ export function KeyViewerShell({
         activeId={activePage}
         items={(Object.keys(KEY_VIEWER_PAGE_PATHS) as KeyViewerPage[])
           .filter((page) => page !== 'ranking' || rankingEnabled)
+          .filter((page) => page !== 'credentials' || apiKey?.has_credentials)
           .filter((page) => page !== 'quota' || apiKey?.quota_enabled)
           .map((page) => ({ id: page, label: t(KEY_VIEWER_PAGE_LABEL_KEYS[page]), href: appPath(KEY_VIEWER_PAGE_PATHS[page]) }))}
         onNavigate={(page) => onNavigate(KEY_VIEWER_PAGE_PATHS[page])}

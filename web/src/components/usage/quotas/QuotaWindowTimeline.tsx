@@ -3,6 +3,7 @@ import { quotaDisplayStatus, shortQuotaTimestamp } from './quotaDisplay';
 import { useTranslation } from 'react-i18next';
 import type { ViewerQuotaAccount, ViewerQuotaRow } from '@/lib/types';
 import { ProviderBrandIcon } from '@/components/ProviderBrandIcon';
+import { resolveCredentialBrand } from '@/lib/brands';
 import { IconChevronLeft, IconChevronRight } from '@/components/ui/icons';
 import { QuestionMarkHelp } from '@/components/ui/QuestionMarkHelp';
 import styles from './QuotaWindowTimeline.module.scss';
@@ -141,7 +142,7 @@ export function QuotaWindowTimeline({ accounts, now }: { accounts: ViewerQuotaAc
           const title = `${stale ? `${t('key_quota.last_observed')} · ` : ''}${account.label} · ${row.label} · ${usage} · ${t('key_quota.remaining')}: ${value}${elapsedLabel ? ` · ${elapsedLabel}` : ''}${geometry ? ` · ${t('key_quota.resets')}: ${timestamp(geometry.reset)}` : ''}${geometry?.estimatedStart != null ? ` · ${t('key_quota.estimated_start')}: ${timestamp(geometry.estimatedStart)}` : ''}`;
           return <div className={styles.lane} key={`${account.id}/${row.id}`} data-provider={account.provider} data-window-lane>
             <div className={styles.identity}>
-              <div><ProviderBrandIcon providerType={account.provider} size={18} /><strong title={account.label}>{account.label}</strong>{stale && <span className={styles.stale}>{t('key_quota.stale')}</span>}</div>
+              <div><ProviderBrandIcon brand={resolveCredentialBrand(account.provider)} size={18} /><strong title={account.label}>{account.label}</strong>{stale && <span className={styles.stale}>{t('key_quota.stale')}</span>}</div>
               <span>{row.label} · {usage}</span>
             </div>
             <div className={styles.plot} data-quota-plot role="group" aria-label={title} title={title} data-stale={stale}>

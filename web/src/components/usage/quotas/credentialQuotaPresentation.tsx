@@ -36,6 +36,7 @@ export function CredentialQuotaFreshness({ row, clockOffset }: { row: Credential
 }
 
 export function CredentialQuotaPanelWithFreshness(props: Parameters<typeof CredentialQuotaPanel>[0]) {
+  if (props.clockOffset == null) return <CredentialQuotaPanel {...props} />
   return <div>
     <CredentialQuotaFreshness row={props.row} clockOffset={props.clockOffset} />
     <CredentialQuotaPanel {...props} />

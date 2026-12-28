@@ -1,6 +1,6 @@
 # LedgiFi Keeper patch
 
-Upstream base: v2.2.3 (`fc2ebd7830c274bc030982461f1b43b8202353c7`).
+Upstream base: v2.3.0 (`a09ff4bd9c8b73226abcdfb35bd578eee12f0d88`).
 See [feature scope and maintenance](docs/api-key-viewer-quotas.md).
 
 Keep this patch narrow: quota freshness, a timeline and a quota pool chart
@@ -16,7 +16,9 @@ appearing full; do not replace missing fields with zero.
 
 Viewer DTOs must remain allowlisted: no auth-file names, emails, credentials,
 raw provider errors or other teammates' keys. Viewer reads must never collect,
-probe or mutate quota state. Test authorization with separate fixture sessions.
+probe or mutate quota state. In app wiring, pass only the base CPA API key
+provider to preserve LedgiFi's viewer contract when upstream offers credential
+sharing. Test authorization with separate fixture sessions.
 
 Keep feature logic in the quota presentation components and allowlisted viewer
 API; use the feature-owned admin presentation and cache-response adapters to

@@ -1,7 +1,7 @@
 # Cached quota visualization
 
-LedgiFi patch base: upstream v2.2.3,
-`fc2ebd7830c274bc030982461f1b43b8202353c7` (December 18, 2026).
+LedgiFi patch base: upstream v2.3.0,
+`a09ff4bd9c8b73226abcdfb35bd578eee12f0d88` (December 27, 2026).
 The safe endpoint adapts only the quota portion of reference commit
 `4504d36718bfb02bd75cdf81c6a6b8b582877e5b` from
 `bjoern-sobolewski/cpa-usage-keeper`; PR #597 was closed and unmerged.
@@ -265,7 +265,7 @@ and the repository README for the upstream migration behavior.
 Source and public image live under `ledgifi/cpa-usage-keeper`. Keep upstream
 history and a small maintained patch on `main`; the `upstream` remote tracks
 `Willxup/cpa-usage-keeper`. Release tags use `v<upstream>-ledgifi.<revision>`
-(for example, `v2.2.3-ledgifi.1`). Use the existing Dockerfile and
+(for example, `v2.3.0-ledgifi.1`). Use the existing Dockerfile and
 upstream release workflow, targeting only `linux/amd64` for the internal Unraid
 host. The shared release policy accepts the LedgiFi revision suffix and still
 requires the tagged v2 commit to be on `origin/main`. The release workflow runs
@@ -308,8 +308,8 @@ missing percentages and explicit zero resets; other normalization is unchanged.
   `web/src/components/usage/quotas/`. The admin pool keeps its math in
   `quotas/quotaPool.ts`, history reads in `quotas/useQuotaPoolHistory.ts` and
   presentation in `quotas/QuotaPoolSection.tsx`; per-key estimate math and its
-  fetch live in `quotas/quotaPoolKeys.ts`. The Credentials adapter mounts it
-  beside the timeline. Its only backend is the estimate read:
+  fetch live in `quotas/quotaPoolKeys.ts`. The admin Credentials page mounts the presentation adapter for the pool and
+  timeline beside the existing card or list layout. Its only backend is the estimate read:
   `internal/api/quota_pool_estimate.go` (route), `internal/quota/pool_estimate.go`
   (convention, gating, steps and key masking) and
   `internal/repository/quota_pool_estimate.go` (cycles, readings and events),
@@ -396,18 +396,37 @@ after credential sync when CPA reports the matching plugin. CPA v8.0.12 remains
 the general minimum.
 See the [v2.2.3 release notes](https://github.com/Willxup/cpa-usage-keeper/releases/tag/v2.2.3).
 
+### v2.3 upgrade notes
+
+Upstream v2.3.0 adds a SQLite table for native API-key credential grants and
+two default-false columns for detail and single-file refresh permissions.
+Keep a verified stopped database snapshot and the previous image digest for
+rollback. The CPA minimum remains v8.0.12. After startup, check Overview
+totals and exercise the Quotas page with a separate viewer session.
+
+Upstream credential sharing serves raw credential metadata and can expose
+requests and errors across keys or queue quota refreshes. The LedgiFi app
+passes only the base CPA API key provider to the router. This keeps those
+routes and the API Key Settings Permissions action unavailable, even with
+existing grants in SQLite. The default-off Quotas permission continues to
+share the same sanitized cached quotas and recorded weekly history with
+active viewer sessions. See the
+[v2.3.0 release notes](https://github.com/Willxup/cpa-usage-keeper/releases/tag/v2.3.0).
+Quota cards, the pool and the timeline resolve icons through upstream's brand
+registry using credential provider types or the viewer's sanitized labels.
+
 Keep future merges focused on these integration points.
 
 | Upstream integration | Feature-owned implementation | Recheck on sync |
 | --- | --- | --- |
 | Credential cards, list and drawer | `quotas/credentialQuotaPresentation.tsx`, server clock | Upstream subscription controls, reset-credit selection and tooltips, unknown/zero values, cache freshness and timeline. |
-| Admin cache response and viewer route registration | `internal/api/quota_display.go`, `internal/api/key_quota.go` | Cached metadata stays additive; active-key authorization, default-off capability and DTO allowlist remain enforced. |
+| Admin cache response and viewer route registration | `internal/api/quota_display.go`, `internal/api/key_quota.go` | Cached metadata stays additive; active-key authorization, default-off capability and DTO allowlist remain enforced. Verify the app supplies no upstream credential-sharing capability even with stored grants. |
 | Quota cache and normalization | `PeekCachedQuota`, presence checks, scheduler-based freshness | Retire each safeguard only when upstream supplies equivalent behavior and its existing regression tests pass against that behavior. |
 | Quota history endpoint and client | `quotas/quotaPool.ts`, `quotas/useQuotaPoolHistory.ts` | `fetchCodexQuotaHistory` name, window roles, cycle effective bounds, first percentage and transition `interval_*` fields, `costs_busy` gating and the 30-day range. |
 | Weekly refill preservation | `repository/codex_quota_history.go` | Remove the split and start-boundary guard together once upstream preserves same-deadline refills. Check that recalibration still respects existing shortened periods. |
 | Quota history tables, usage events and API keys | `quota/pool_estimate.go`, `repository/quota_pool_estimate.go`, `quotas/quotaPoolKeys.ts` | `quota_cycles`/`quota_percent_segments` columns, effective periods (`buildCodexQuotaEfficiencyCyclePeriods`) and cycle plans (`quotaCyclePlan`), `usage_events` OAuth columns and `usageEventTimeReads`, persisted plans with a cache fallback for older Claude credentials, `cpa_api_keys` labels and the cost-read gate. Recheck the $0.50 convention, plan names and cutover if pricing changes. |
 
-In v2.2.3, upstream cache reads still prune task state and zero-valued normalized
+In v2.3.0, upstream cache reads still prune task state and zero-valued normalized
 Claude/Codex percentages still lose presence. Both local safeguards remain
 necessary. Keep upstream collection, provider parsing, pricing, storage and
 authentication lifecycle intact; prefer current upstream props and hooks over
@@ -423,8 +442,8 @@ key sources or changes active-key eligibility.
    current APIs, names and lifecycle, then reconnect the small integration hooks
    above. Remove custom code that upstream now supplies.
 3. Review the complete customization against the target tag. While the merge is
-   staged, use `git diff --cached --stat v2.2.3` and
-   `git diff --cached v2.2.3`; after committing, use `git diff v2.2.3 HEAD`.
+   staged, use `git diff --cached --stat v2.3.0` and
+   `git diff --cached v2.3.0`; after committing, use `git diff v2.3.0 HEAD`.
    Substitute the reviewed tag on later upgrades. Every remaining difference
    should serve quota presentation, safe viewer access, its regression coverage,
    maintenance documentation or the existing fork publishing adjustments.

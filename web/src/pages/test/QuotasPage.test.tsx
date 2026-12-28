@@ -53,6 +53,7 @@ describe('QuotasPage cache reads', () => {
   it('renders unknown versus explicit zero, plans, live countdown, and passed reset without assuming refill', async () => {
     mocks.fetchQuotas.mockResolvedValue(fixture()); await render();
     expect(container.querySelector('[data-quota-account]')?.className).toBe(styles.subscription);
+    expect(container.querySelector('[data-quota-account] [data-provider-brand-icon="codex"]')).not.toBeNull();
     expect(container.textContent).toContain('Pro 20x');
     expect(container.textContent).toContain('key_quota.schedule_disabled');
     expect(container.textContent).toContain('0% key_quota.remaining');

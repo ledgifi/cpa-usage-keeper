@@ -19,7 +19,7 @@ import { quotaRefreshDisplayError, useQuotaRefreshTasks, type QuotaState } from 
 import type { CredentialProviderFilterKey } from './credentialProviderFilters'
 import type { CredentialViewMode } from './credentialListPreferences'
 
-type CredentialQuotaState = Pick<CredentialRow, 'quotaLoading' | 'quotaError' | 'refreshStatus' | 'quotaResetting' | 'quotaCache'>
+export type CredentialQuotaState = Pick<CredentialRow, 'quotaLoading' | 'quotaError' | 'refreshStatus' | 'quotaResetting' | 'quotaCache'>
 
 interface UseCredentialsTabDataOptions {
   enabledCredentials: boolean
