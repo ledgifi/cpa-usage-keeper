@@ -268,11 +268,12 @@ history and a small maintained patch on `main`; the `upstream` remote tracks
 (for example, `v2.3.0-ledgifi.1`). Use the existing Dockerfile and
 upstream release workflow, targeting only `linux/amd64` for the internal Unraid
 host. The shared release policy accepts the LedgiFi revision suffix and still
-requires the tagged v2 commit to be on `origin/main`. The release workflow runs
-full CI before Docker publishing. Binary/Homebrew and static demo deployment
-are restricted to the upstream repository. Upstream renamed its workflow files
-in v2.2.2. Before publishing, verify the standalone binary and development
-publishing workflows are disabled in this fork's GitHub settings.
+requires the tagged v2 commit to be on `origin/main`. LedgiFi release CI requires
+the Ubuntu backend suite, frontend checks, and the container build before Docker
+publishing. Binary/Homebrew and static demo deployment are restricted to the
+upstream repository. Upstream renamed its workflow files in v2.2.2. Before
+publishing, verify the standalone binary and development publishing workflows
+are disabled in this fork's GitHub settings.
 
 Pin the Unraid Keeper template to the release image digest, keeping its existing
 private environment, persistent data, network and Tailscale identity. Enable
@@ -330,9 +331,9 @@ missing percentages and explicit zero resets; other normalization is unchanged.
   Collection, provider parsing, pricing, storage and authentication architecture
   follow upstream. Remove a local safeguard once upstream provides equivalent
   behavior and the regression tests verify it.
-- Keep publishing differences limited to the existing release workflow's
-  LedgiFi tag acceptance, amd64 target and binary/Homebrew restriction. Maintain
-  deployment records in the private operations repository.
+- Keep publishing differences limited to LedgiFi tag acceptance, Linux release
+  checks, the amd64 target and binary/Homebrew restriction. Maintain deployment
+  records in the private operations repository.
 
 ### v2.1 upgrade notes
 

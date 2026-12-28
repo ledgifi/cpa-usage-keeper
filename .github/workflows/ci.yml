@@ -9,6 +9,10 @@ on:
         description: 'Run all checks before publishing a release'
         type: boolean
         default: false
+      linux_only:
+        description: 'Run backend tests on Linux only'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -112,10 +116,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runs-on:
-          - ubuntu-24.04
-          - macos-15
-          - windows-2025
+        runs-on: >-
+          ${{ fromJSON(inputs.linux_only && '["ubuntu-24.04"]'
+          || '["ubuntu-24.04", "macos-15", "windows-2025"]') }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6

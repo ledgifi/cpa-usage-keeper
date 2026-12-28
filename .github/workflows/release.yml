@@ -17,6 +17,7 @@ jobs:
     uses: ./.github/workflows/ci.yml
     with:
       full: true
+      linux_only: ${{ github.repository == 'ledgifi/cpa-usage-keeper' }}
 
   docker:
     needs: ci
