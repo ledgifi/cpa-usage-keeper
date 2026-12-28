@@ -45,7 +45,7 @@ type RedisSubscribeSource struct {
 	address string
 	// managementKey 用于 Redis AUTH，来源是 CPA_MANAGEMENT_KEY。
 	managementKey string
-	// timeout 限制连接、AUTH、SUBSCRIBE 握手耗时，不限制后续长期阻塞接收。
+	// timeout 限制连接、握手和单帧读取耗时，不限制空闲等待首条消息。
 	timeout time.Duration
 	// dial 抽象出来便于 TLS/非 TLS 统一创建连接，也便于测试替换。
 	dial func(ctx context.Context, network, addr string) (net.Conn, error)
@@ -158,14 +158,15 @@ func (s *RedisSubscribeSource) Subscribe(ctx context.Context) (UsageSubscription
 	// 握手完成后清掉 deadline，让订阅接收可以长期低 CPU 阻塞等待推送。
 	_ = conn.SetDeadline(time.Time{})
 	// 返回长期 subscription，runner 负责 Close 生命周期。
-	return &redisUsageSubscription{conn: conn, reader: reader}, nil
+	return &redisUsageSubscription{conn: conn, reader: reader, frameTimeout: resolvePositiveDuration(s.timeout, 30*time.Second)}, nil
 }
 
 type redisUsageSubscription struct {
 	// conn 用于设置 read deadline 和取消时关闭阻塞读。
 	conn net.Conn
 	// reader 保存 RESP 解析状态，不能每次 Receive 重建。
-	reader *bufio.Reader
+	reader       *bufio.Reader
+	frameTimeout time.Duration
 }
 
 func (s *redisUsageSubscription) Receive(ctx context.Context) (string, error) {
@@ -173,47 +174,44 @@ func (s *redisUsageSubscription) Receive(ctx context.Context) (string, error) {
 		// subscription 不完整时不能继续读取。
 		return "", fmt.Errorf("redis subscription is nil")
 	}
-	// 循环是为了跳过 subscribe ack、空消息或非 usage channel 消息。
+	// 只有提前取消才关闭连接。返回前解除回调，避免已完成的批次取消时误关下一批的连接。
+	stop := context.AfterFunc(ctx, func() {
+		if errors.Is(ctx.Err(), context.Canceled) {
+			_ = s.conn.Close()
+		}
+	})
+	defer stop()
+
+	// 批次截止时间只限制等待首字节，空闲超时不消耗任何协议数据。
+	deadline, _ := ctx.Deadline()
 	for {
 		if err := ctx.Err(); err != nil {
-			// 调用方取消时立即返回，不再阻塞网络读。
 			return "", err
 		}
-		// cancelWatchDone 用于停止取消监听 goroutine。
-		cancelWatchDone := make(chan struct{})
-		if ctxDeadline, ok := ctx.Deadline(); ok {
-			// 有 deadline 的场景通常是 1s batch window，直接映射为 socket read deadline。
-			_ = s.conn.SetReadDeadline(ctxDeadline)
-		} else {
-			// 无 deadline 的订阅首条消息读取应无限阻塞，避免 1s 轮询消耗 CPU。
-			_ = s.conn.SetReadDeadline(time.Time{})
+		if err := s.conn.SetReadDeadline(deadline); err != nil {
+			return "", err
 		}
-		go func() {
-			select {
-			case <-ctx.Done():
-				if errors.Is(ctx.Err(), context.Canceled) {
-					// 即使 context 有较晚 deadline，提前取消也要关闭连接唤醒阻塞读。
-					_ = s.conn.Close()
-				}
-			case <-cancelWatchDone:
-				// 正常读到消息后退出 goroutine，避免泄漏。
+		if _, err := s.reader.Peek(1); err != nil {
+			if errors.Is(ctx.Err(), context.Canceled) {
+				return "", ctx.Err()
 			}
-		}()
-		// 从 Redis 连接读取一个完整 RESP value。
-		value, err := readRedisIngestRESPValue(s.reader)
-		// 本次 read 已结束，通知取消监听 goroutine 退出。
-		close(cancelWatchDone)
-		if err != nil {
-			if ctxErr := ctx.Err(); ctxErr != nil {
-				// 如果错误由 context 取消触发，优先返回 context 错误给 runner。
-				return "", ctxErr
-			}
-			if netErr, ok := err.(net.Error); ok && netErr.Timeout() {
-				// read deadline 超时但 context 还没标记完成时，继续循环再检查一次。
+			if netErr, ok := err.(net.Error); ok && netErr.Timeout() && !deadline.IsZero() {
+				// socket deadline 可能略早于 context 定时器触发。
 				continue
 			}
-			// 其他网络/协议错误代表订阅断开。
 			return "", err
+		}
+
+		// 已开始的帧必须完整读完。中途失败时通知 runner 重连，不能把剩余字节当作下一帧。
+		if err := s.conn.SetReadDeadline(time.Now().Add(s.frameTimeout)); err != nil {
+			return "", err
+		}
+		value, err := readRedisIngestRESPValue(s.reader)
+		if err != nil {
+			if errors.Is(ctx.Err(), context.Canceled) {
+				return "", ctx.Err()
+			}
+			return "", fmt.Errorf("read redis subscription frame: %w", err)
 		}
 		if value.err != "" {
 			// Redis 主动返回错误时终止订阅，让 runner 进入降级。

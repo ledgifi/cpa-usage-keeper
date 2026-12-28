@@ -84,6 +84,7 @@ func TestRedisSubscriptionReceiveHonorsContextCancel(t *testing.T) {
 func TestRedisSubscriptionReceiveHonorsContextDeadline(t *testing.T) {
 	done := make(chan struct{})
 	defer close(done)
+	resume := make(chan struct{})
 	server := newRESPServer(t, func(t *testing.T, conn net.Conn) {
 		reader := bufio.NewReader(conn)
 		readRESPCommandForPollerTest(t, reader)
@@ -91,7 +92,11 @@ func TestRedisSubscriptionReceiveHonorsContextDeadline(t *testing.T) {
 		readRESPCommandForPollerTest(t, reader)
 		fmt.Fprint(conn, redisSubscribeAckForPollerTest())
 		fmt.Fprint(conn, redisMessageForPollerTest(`{"request_id":"x"}`))
-		<-done
+		select {
+		case <-resume:
+			fmt.Fprint(conn, redisMessageForPollerTest(`{"request_id":"y"}`))
+		case <-done:
+		}
 	})
 
 	source := poller.NewRedisSubscribeSource(poller.RedisSubscribeOptions{RedisAddr: server.addr, ManagementKey: "secret", Timeout: time.Second})
@@ -112,8 +117,68 @@ func TestRedisSubscriptionReceiveHonorsContextDeadline(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
 	_, err = sub.Receive(ctx)
-	if err == nil || ctx.Err() == nil {
+	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("expected receive to honor context deadline, got %v", err)
+	}
+	close(resume)
+	if got, err := sub.Receive(context.Background()); err != nil || got != `{"request_id":"y"}` {
+		t.Fatalf("receive after idle timeout: %q, err=%v", got, err)
+	}
+}
+
+func TestRedisSubscriptionFinishesFrameAcrossBatchDeadline(t *testing.T) {
+	payload := `{"request_id":"` + strings.Repeat("a", 4200) + `"}`
+	frame := redisMessageForPollerTest(payload)
+	for _, stalled := range []bool{false, true} {
+		t.Run(fmt.Sprintf("stalled=%t", stalled), func(t *testing.T) {
+			ready, resume := make(chan struct{}), make(chan struct{})
+			server := newRESPServer(t, func(t *testing.T, conn net.Conn) {
+				reader := bufio.NewReader(conn)
+				readRESPCommandForPollerTest(t, reader)
+				fmt.Fprint(conn, "+OK\r\n")
+				readRESPCommandForPollerTest(t, reader)
+				fmt.Fprint(conn, redisSubscribeAckForPollerTest(), frame[:4096])
+				close(ready)
+				select {
+				case <-resume:
+				case <-time.After(2 * time.Second):
+					return
+				}
+				if !stalled {
+					fmt.Fprint(conn, frame[4096:], redisMessageForPollerTest(`{"next":true}`))
+				}
+			})
+			source := poller.NewRedisSubscribeSource(poller.RedisSubscribeOptions{RedisAddr: server.addr, ManagementKey: "secret", Timeout: 500 * time.Millisecond})
+			sub, err := source.Subscribe(context.Background())
+			if err != nil {
+				close(resume)
+				t.Fatal(err)
+			}
+			defer sub.Close()
+			<-ready
+			ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+			defer cancel()
+			if stalled {
+				defer close(resume)
+			} else {
+				time.AfterFunc(100*time.Millisecond, func() { close(resume) })
+			}
+			got, err := sub.Receive(ctx)
+			if stalled {
+				var timeout net.Error
+				if !errors.As(err, &timeout) || !timeout.Timeout() || errors.Is(err, context.DeadlineExceeded) {
+					t.Fatalf("expected a socket timeout distinct from the batch deadline, got %v", err)
+				}
+				return
+			}
+			if err != nil || got != payload {
+				t.Fatalf("received %d bytes, want %d, err=%v", len(got), len(payload), err)
+			}
+			next, err := sub.Receive(context.Background())
+			if next != `{"next":true}` || err != nil {
+				t.Fatalf("next message = %q, err=%v", next, err)
+			}
+		})
 	}
 }
 

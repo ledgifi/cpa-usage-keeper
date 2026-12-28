@@ -374,6 +374,9 @@ func (r *RedisIngestRunner) receiveSubscribeBatches(ctx context.Context, sub Usa
 	windowCtx, cancel := context.WithTimeout(ctx, redisIngestSubscribeBatchWindow)
 	// 无论是否满批，都释放 batch window 的 timer。
 	defer cancel()
+	// 批次到期后仍可能在读最后一帧，关停时必须能独立唤醒该读取。
+	stop := context.AfterFunc(ctx, func() { _ = sub.Close() })
+	defer stop()
 	// 批次未达到配置上限时继续尝试接收窗口内消息。
 	for len(batch) < r.config.BatchSize {
 		// 后续消息使用 1s window context，超时就把已有 batch 写入。
@@ -391,6 +394,10 @@ func (r *RedisIngestRunner) receiveSubscribeBatches(ctx context.Context, sub Usa
 				if logrus.IsLevelEnabled(logrus.DebugLevel) {
 					logrus.WithFields(logrus.Fields{"message_count": len(batch), "inserted_count": inserted}).Debug("redis subscribe messages received")
 				}
+			}
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				// 关停时主动关闭连接产生的读错误不触发降级。
+				return ctxErr
 			}
 			if errors.Is(err, context.DeadlineExceeded) {
 				// 1s 聚合窗口正常结束，不视为订阅失败。
